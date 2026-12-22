@@ -333,6 +333,26 @@ def test_bridge_rechecks_consent_before_the_model_sees_an_answer(qh):
     assert CARD not in json.dumps(qh.rt.sent)
 
 
+def test_spanish_call_speaks_hold_filler_and_callback_lines_in_spanish(qh, clock):
+    p = rt.phrases("es")
+    with live(qh, language="es"):
+        sess = qh.rt.of("session.update")[0]["session"]
+        assert "Speak Spanish (Spain)" in sess["instructions"]
+        assert 'say exactly: "' + p["hold"] + '"' in sess["instructions"]
+        assert p["hold"] in sess["tools"][0]["description"]
+        assert p["timeout"] in sess["instructions"] and rt.HOLD_LINE not in sess["instructions"]
+        ask(qh, "¿Terraza?", field="seating")
+        question_id(qh)
+        time.sleep(0.1)  # let the session enter hold before the clock jumps past the filler
+        clock.advance(16)
+        wait_for(lambda: count(qh, p["filler"]) == 1)
+        filler = [e for e in qh.rt.of("response.create") if e.get("response", {}).get(
+            "instructions", "").endswith(rt.filler_instructions("es"))][0]
+        assert p["filler"] in filler["response"]["instructions"]
+        clock.advance(76)  # question timeout: the callback line is spoken in Spanish too
+        wait_for(lambda: any(p["timeout"] in i for i in instructions(qh)))
+
+
 # ---- fillers ----------------------------------------------------------------------------------
 def test_fillers_every_15s_never_the_answer_and_none_after_answer(qh, clock):
     with live(qh):

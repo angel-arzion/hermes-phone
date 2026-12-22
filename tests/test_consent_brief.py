@@ -61,6 +61,51 @@ def test_opening_line():
     assert brief.opening_line(None).startswith("Hi, this is an AI assistant")
 
 
+def test_opening_line_spanish():
+    line = brief.opening_line("Angel", language="es")
+    assert line == "Hola, soy un asistente de IA que llama de parte de Angel."
+    assert brief.opening_line("Angel", True, "es").endswith(" Esta llamada puede ser grabada.")
+    assert brief.opening_line("", language="es") == (
+        "Hola, soy un asistente de IA que llama de parte de mi usuario.")
+    assert brief.opening_line("Angel", language="es-MX") == line
+    assert brief.opening_line("Angel", language="en").startswith("Hi, this is an AI assistant")
+    # an unsupported language keeps the English disclosure rather than dropping it
+    assert brief.opening_line("Angel", language="fr").startswith("Hi, this is an AI assistant")
+
+
+def test_disclosure_needs_a_first_sentence_self_identification():
+    assert brief.disclosure_in(brief.opening_line("Winch"))
+    assert brief.disclosure_in(brief.opening_line("Angel", language="es"))
+    assert brief.disclosure_in("Hello, I am an AI assistant.")
+    assert brief.disclosure_in("Hola, le habla un asistente de IA de parte de Angel.")
+    assert not brief.disclosure_in("Hola, ¿en qué puedo ayudarle?")
+    assert not brief.disclosure_in("Quiero una cita. Soy un asistente de IA.")  # not first
+    assert not brief.disclosure_in("No soy un asistente de IA.")  # negated
+    assert not brief.disclosure_in("This is not an AI assistant.")
+    assert not brief.disclosure_in("Hi, I'm calling. Said the maid about an AI.")
+    assert not brief.disclosure_in("I am calling about AI.")
+    assert not brief.disclosure_in(
+        "Hola, soy Marta y llamo por un curso de inteligencia artificial.")
+    assert not brief.disclosure_in("AI is useful but I am not an AI assistant.")
+    assert brief.disclosure_in("Hi, this is an A.I. assistant.")
+
+
+def test_empty_user_name_keeps_the_spanish_fallback_after_a_refresh():
+    b = brief.build_brief(callee_name="Taller", number="+34600000000", number_source="user",
+                          goal="x", facts={}, sensitive_requested=[], granted=set(),
+                          user_name="", max_duration_s=300, record=False,
+                          leave_voicemail=False, language="es", quiet_hours_override=False)
+    assert b["user_name"] == "mi usuario"
+    assert b["opening_line"] == "Hola, soy un asistente de IA que llama de parte de mi usuario."
+    call = {"id": "c1", "brief": b, "callee_name": "Taller", "number": "+34600000000",
+            "number_source": "user", "goal": "x"}
+    refreshed = brief.refresh_brief(call, set())
+    assert refreshed["user_name"] == "mi usuario"
+    assert refreshed["opening_line"] == b["opening_line"]
+    payload = brief.voice_payload({**call, "brief": dict(b, facts_raw={})}, set())
+    assert payload["language"] == "es" and payload["opening_line"] == b["opening_line"]
+
+
 def test_clamp_and_cost():
     assert brief.clamp_duration("abc") == 300
     assert brief.clamp_duration(10_000) == 900
