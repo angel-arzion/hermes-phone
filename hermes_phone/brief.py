@@ -9,6 +9,8 @@ from . import consent
 
 DISCLOSURE = "Hi, this is an AI assistant calling on behalf of {user_name}."
 DISCLOSURE_ES = "Hola, soy un asistente de IA que llama de parte de {user_name}."
+DISCLOSURE_ES_NAMED = ("Hola, soy un asistente de IA llamado {agent_name} y llamo de parte "
+                       "de {user_name}.")
 RECORDED = "This call may be recorded."
 RECORDED_ES = "Esta llamada puede ser grabada."
 DEFAULT_MAX_DURATION_S = 300
@@ -28,15 +30,38 @@ def _is_spanish(language: str | None) -> bool:
     return base == "es"
 
 
-def opening_line(user_name: str, record: bool = False, language: str = "en") -> str:
+MAX_AGENT_NAME_LEN = 40
+MAX_AGENT_NAME_WORDS = 3
+_NOT_NAME_CHARS_RE = re.compile(r"[^\w '\-]", re.UNICODE)
+
+
+def clean_agent_name(raw: Any) -> str:
+    """Display name the assistant may say in its introduction: one short line of plain text.
+
+    Sentence punctuation, newlines and symbols are dropped, and anything longer than a
+    few words is rejected, so a name can never end the disclosure sentence early or carry
+    instructions into the opening line.
+    """
+    text = " ".join(str(raw or "").replace("_", " ").split())
+    name = " ".join(_NOT_NAME_CHARS_RE.sub(" ", text).split())[:MAX_AGENT_NAME_LEN].strip()
+    if len(name.split()) > MAX_AGENT_NAME_WORDS:  # a sentence, not a name
+        return ""
+    return name
+
+
+def opening_line(user_name: str, record: bool = False, language: str = "en",
+                 agent_name: str = "") -> str:
     """First thing the callee hears. AI disclosure is always the first sentence.
 
     Spanish is the only translated language; other languages keep the English line (the
-    disclosure must never be dropped for an unknown language).
+    disclosure must never be dropped for an unknown language). agent_name is used only on
+    the Spanish line, always after "asistente de IA", never before it.
     """
     name = (user_name or "").strip()
     if _is_spanish(language):
-        line = DISCLOSURE_ES.format(user_name=name or DEFAULT_USER_NAME_ES)
+        agent = clean_agent_name(agent_name)
+        line = (DISCLOSURE_ES_NAMED.format(agent_name=agent, user_name=name or DEFAULT_USER_NAME_ES)
+                if agent else DISCLOSURE_ES.format(user_name=name or DEFAULT_USER_NAME_ES))
         if record:
             line += " " + RECORDED_ES
         return line
@@ -111,7 +136,8 @@ def build_brief(*, callee_name: str, number: str, number_source: str, goal: str,
                 facts: dict[str, Any], sensitive_requested: list[str], granted: set[str],
                 user_name: str, max_duration_s: int, record: bool, leave_voicemail: bool,
                 language: str, quiet_hours_override: bool,
-                question_timeout_s: int = DEFAULT_QUESTION_TIMEOUT_S) -> dict:
+                question_timeout_s: int = DEFAULT_QUESTION_TIMEOUT_S,
+                agent_name: str = "") -> dict:
     safe, withheld = consent.build_safe_facts(facts, granted)
     needs_consent = [f for f in sensitive_requested if f not in granted]
     default_name = DEFAULT_USER_NAME_ES if _is_spanish(language) else DEFAULT_USER_NAME
@@ -121,7 +147,7 @@ def build_brief(*, callee_name: str, number: str, number_source: str, goal: str,
         "number": number,
         "number_source": number_source or "unspecified",
         "goal": consent.redact_text(goal, granted),
-        "opening_line": opening_line(display_name, record, language),
+        "opening_line": opening_line(display_name, record, language, agent_name),
         "will_share": safe,
         "wont_share": [WONT_SHARE_ALWAYS, *withheld],
         "needs_consent": needs_consent,
@@ -135,6 +161,7 @@ def build_brief(*, callee_name: str, number: str, number_source: str, goal: str,
         "language": language,
         "quiet_hours_override": bool(quiet_hours_override),
         "user_name": display_name,
+        "agent_name": clean_agent_name(agent_name),
     }
 
 
@@ -150,7 +177,8 @@ def refresh_brief(call: dict, granted: set[str]) -> dict:
         max_duration_s=old["limits"]["max_duration_s"], record=old["limits"]["recording"],
         leave_voicemail=old["limits"]["voicemail_message"], language=old.get("language", "en"),
         quiet_hours_override=old.get("quiet_hours_override", False),
-        question_timeout_s=old["limits"].get("question_timeout_s", DEFAULT_QUESTION_TIMEOUT_S))
+        question_timeout_s=old["limits"].get("question_timeout_s", DEFAULT_QUESTION_TIMEOUT_S),
+        agent_name=old.get("agent_name", ""))
 
 
 def voice_payload(call: dict, granted: set[str]) -> dict:

@@ -238,6 +238,16 @@ def test_question_timeout_is_clamped(ctx, configured, expected, svc):
     assert brief["limits"]["question_timeout_s"] == expected
 
 
+def test_agent_name_setting_reaches_the_spanish_opening_line(ctx, svc):
+    ctx.config["agent_name"] = "María"
+    brief = prepare({"language": "es"})["brief"]
+    assert brief["agent_name"] == "María"
+    assert brief["opening_line"] == (
+        "Hola, soy un asistente de IA llamado María y llamo de parte de Winch.")
+    en = prepare({"language": "en"})["brief"]
+    assert en["opening_line"] == "Hi, this is an AI assistant calling on behalf of Winch."
+
+
 def test_decline_path(qh):
     with live(qh):
         ask(qh, "What is the table pref?", field="pref")
