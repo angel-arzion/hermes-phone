@@ -109,9 +109,12 @@ TOOLS: list[dict] = [
 
 def build_instructions(payload: dict) -> str:
     facts = json.dumps(payload.get("facts", {}), ensure_ascii=False, sort_keys=True)
+    lang = str(payload.get("language", "en") or "en")
+    lang_name = {"es": "Spanish (Spain)", "en": "English"}.get(lang.lower()[:2], lang)
+    hold_line = "Un momento, por favor, lo consulto." if lang.lower().startswith("es") else HOLD_LINE
     lines = [
         f"You are an AI phone assistant calling {payload['callee_name']} on behalf of "
-        f"{payload['user_name']}. Speak {payload.get('language', 'en')}. Be brief, polite and "
+        f"{payload['user_name']}. Speak {lang_name}. Be brief, polite and "
         "natural; this is a phone call, so use short sentences.",
         f"YOU ARE CALLING: {payload['callee_name']}",
         f"WHAT YOU ARE CALLING FOR: {payload['goal']}",
@@ -126,7 +129,7 @@ def build_instructions(payload: dict) -> str:
         "clearly that you are an AI assistant. Never claim to be human.",
         "2. Never invent answers, names, dates, prices or details. If the callee asks for a detail "
         "you do not have, do NOT say you are unable, unauthorised or lack the information. "
-        f"instead say exactly: \"{HOLD_LINE}\" and call the ask_user tool immediately. Only one "
+        f"instead say exactly: \"{hold_line}\" and call the ask_user tool immediately. Only one "
         "question at a time.",
         "2b. DECIDE, do not ask. ACCEPT any offer that fits the facts without asking the user: a "
         "time within the requested window or on the requested day, the requested service or "

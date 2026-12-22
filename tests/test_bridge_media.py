@@ -317,6 +317,18 @@ def test_instructions_require_confirming_before_end_call():
     assert "goal" not in opening.lower() and "word for word" in opening
 
 
+def test_instructions_use_the_call_language():
+    from hermes_phone.bridge import realtime as rtm
+
+    payload = {"callee_name": "Taller", "user_name": "Angel", "goal": "x", "facts": {},
+               "opening_line": "Hola.", "language": "es"}
+    es = rtm.build_instructions(payload)
+    assert "Speak Spanish (Spain)" in es
+    assert "Un momento, por favor, lo consulto." in es
+    en = rtm.build_instructions(dict(payload, language="en"))
+    assert "Speak English" in en and rtm.HOLD_LINE in en
+
+
 def test_invalid_tool_arguments_do_not_crash(harness):
     cid = harness.dialing_call()
     token, cm = open_call(harness, cid)

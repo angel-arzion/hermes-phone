@@ -8,7 +8,10 @@ from typing import Any
 from . import consent
 
 DISCLOSURE = "Hi, this is an AI assistant calling on behalf of {user_name}."
+DISCLOSURE_ES = "Hola, soy {agent_name}, asistente de IA que llama de parte de {user_name}."
+DISCLOSURE_ES_NO_NAME = "Hola, soy un asistente de IA que llama de parte de {user_name}."
 RECORDED = "This call may be recorded."
+RECORDED_ES = "Esta llamada puede ser grabada."
 DEFAULT_MAX_DURATION_S = 300
 DEFAULT_QUESTION_TIMEOUT_S = 75
 MIN_QUESTION_TIMEOUT_S = 30
@@ -20,9 +23,17 @@ DEFAULT_USER_NAME = "my user"
 WONT_SHARE_ALWAYS = "card data, address, ID numbers, anything not listed above"
 
 
-def opening_line(user_name: str, record: bool = False) -> str:
+def opening_line(user_name: str, record: bool = False, language: str = "en",
+                 agent_name: str = "") -> str:
     """First thing the callee hears. AI disclosure is always the first sentence."""
     name = (user_name or "").strip() or DEFAULT_USER_NAME
+    if (language or "").lower().startswith("es"):
+        agent = (agent_name or "").strip()
+        line = (DISCLOSURE_ES.format(agent_name=agent, user_name=name) if agent
+                else DISCLOSURE_ES_NO_NAME.format(user_name=name))
+        if record:
+            line += " " + RECORDED_ES
+        return line
     line = DISCLOSURE.format(user_name=name)
     if record:
         line += " " + RECORDED
@@ -31,7 +42,7 @@ def opening_line(user_name: str, record: bool = False) -> str:
 
 _DISCLOSURE_RE = re.compile(
     r"(?-i:\bAI\b|\bA\.I\.)|artificial intelligence|virtual assistant|automated assistant"
-    r"|digital assistant", re.I)
+    r"|digital assistant|asistente de IA|asistente virtual|inteligencia artificial", re.I)
 
 
 def disclosure_in(text: str) -> bool:
@@ -63,7 +74,8 @@ def build_brief(*, callee_name: str, number: str, number_source: str, goal: str,
                 facts: dict[str, Any], sensitive_requested: list[str], granted: set[str],
                 user_name: str, max_duration_s: int, record: bool, leave_voicemail: bool,
                 language: str, quiet_hours_override: bool,
-                question_timeout_s: int = DEFAULT_QUESTION_TIMEOUT_S) -> dict:
+                question_timeout_s: int = DEFAULT_QUESTION_TIMEOUT_S,
+                agent_name: str = "") -> dict:
     safe, withheld = consent.build_safe_facts(facts, granted)
     needs_consent = [f for f in sensitive_requested if f not in granted]
     return {
@@ -71,7 +83,7 @@ def build_brief(*, callee_name: str, number: str, number_source: str, goal: str,
         "number": number,
         "number_source": number_source or "unspecified",
         "goal": consent.redact_text(goal, granted),
-        "opening_line": opening_line(user_name, record),
+        "opening_line": opening_line(user_name, record, language, agent_name),
         "will_share": safe,
         "wont_share": [WONT_SHARE_ALWAYS, *withheld],
         "needs_consent": needs_consent,
@@ -85,6 +97,7 @@ def build_brief(*, callee_name: str, number: str, number_source: str, goal: str,
         "language": language,
         "quiet_hours_override": bool(quiet_hours_override),
         "user_name": (user_name or "").strip() or DEFAULT_USER_NAME,
+        "agent_name": (agent_name or "").strip(),
     }
 
 
@@ -100,7 +113,8 @@ def refresh_brief(call: dict, granted: set[str]) -> dict:
         max_duration_s=old["limits"]["max_duration_s"], record=old["limits"]["recording"],
         leave_voicemail=old["limits"]["voicemail_message"], language=old.get("language", "en"),
         quiet_hours_override=old.get("quiet_hours_override", False),
-        question_timeout_s=old["limits"].get("question_timeout_s", DEFAULT_QUESTION_TIMEOUT_S))
+        question_timeout_s=old["limits"].get("question_timeout_s", DEFAULT_QUESTION_TIMEOUT_S),
+        agent_name=old.get("agent_name", ""))
 
 
 def voice_payload(call: dict, granted: set[str]) -> dict:

@@ -61,6 +61,17 @@ def test_opening_line():
     assert brief.opening_line(None).startswith("Hi, this is an AI assistant")
 
 
+def test_opening_line_spanish():
+    assert brief.opening_line("Angel", language="es") == (
+        "Hola, soy un asistente de IA que llama de parte de Angel.")
+    named = brief.opening_line("Angel", False, "es", "María")
+    assert named == "Hola, soy María, asistente de IA que llama de parte de Angel."
+    assert brief.opening_line("Angel", True, "es", "María").endswith(
+        " Esta llamada puede ser grabada.")
+    assert brief.disclosure_in(named)
+    assert not brief.disclosure_in("Hola, ¿en qué puedo ayudarle?")
+
+
 def test_clamp_and_cost():
     assert brief.clamp_duration("abc") == 300
     assert brief.clamp_duration(10_000) == 900
